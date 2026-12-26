@@ -24,17 +24,21 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle 8.7
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Find and Extract Android ZIP
+      - name: Find and Extract Source ZIP
         shell: bash
         run: |
           set -e
 
-          ZIP_FILE=$(find . -maxdepth 4 -type f -name "*.zip" | head -n 1)
+          ZIP_FILE=$(find "$GITHUB_WORKSPACE" \
+            -maxdepth 3 \
+            -type f \
+            -name "*.zip" \
+            | head -n 1)
 
           if [ -z "$ZIP_FILE" ]; then
             echo "ERROR: Source ZIP not found!"
@@ -44,22 +48,25 @@ jobs:
           echo "Found ZIP: $ZIP_FILE"
 
           mkdir -p "$GITHUB_WORKSPACE/extracted"
-          unzip -q "$ZIP_FILE" -d "$GITHUB_WORKSPACE/extracted"
+
+          unzip -q "$ZIP_FILE" \
+            -d "$GITHUB_WORKSPACE/extracted"
 
           echo "ZIP extracted successfully"
 
-      - name: Find Android Project
+      - name: Find Android Gradle Project
         id: project
         shell: bash
         run: |
           set -e
 
           SETTINGS=$(find "$GITHUB_WORKSPACE/extracted" \
-            -type f \( -name "settings.gradle" -o -name "settings.gradle.kts" \) \
+            -type f \
+            \( -name "settings.gradle" -o -name "settings.gradle.kts" \) \
             | head -n 1)
 
           if [ -z "$SETTINGS" ]; then
-            echo "ERROR: Android Gradle project not found!"
+            echo "ERROR: settings.gradle not found!"
             exit 1
           fi
 
@@ -67,11 +74,41 @@ jobs:
 
           echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
-          echo "Android Project: $PROJECT_DIR"
+          echo "Project found: $PROJECT_DIR"
+
+      - name: Fix Missing Chin Keyboard Icon Resources
+        working-directory: ${{ steps.project.outputs.dir }}
+        shell: bash
+        run: |
+          set -e
+
+          RES="app/src/main/res/drawable"
+          mkdir -p "$RES"
+
+          for NAME in mboard_mark mboard_mask; do
+            if [ ! -f "$RES/$NAME.xml" ] && \
+               [ ! -f "$RES/$NAME.png" ] && \
+               [ ! -f "$RES/$NAME.webp" ]; then
+
+              cat > "$RES/$NAME.xml" <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="48dp"
+              android:height="48dp"
+              android:viewportWidth="48"
+              android:viewportHeight="48">
+              <path
+                  android:fillColor="#FF008000"
+                  android:pathData="M24,2 A22,22 0,1 1,24,46 A22,22 0,1 1,24,2"/>
+          </vector>
+          EOF
+            fi
+          done
+
+          echo "Icon resources ready"
 
       - name: Build Chin Keyboard APK
-        shell: bash
         working-directory: ${{ steps.project.outputs.dir }}
+        shell: bash
         run: |
           set -e
 
@@ -89,18 +126,19 @@ jobs:
           set -e
 
           APK=$(find "${{ steps.project.outputs.dir }}" \
-            -type f -name "*.apk" \
+            -type f \
+            -name "*.apk" \
             -path "*/build/outputs/apk/*" \
             | head -n 1)
 
           if [ -z "$APK" ]; then
-            echo "ERROR: APK not generated!"
+            echo "ERROR: APK not found!"
             exit 1
           fi
 
           echo "path=$APK" >> "$GITHUB_OUTPUT"
 
-          echo "APK found: $APK"
+          echo "APK ready: $APK"
 
       - name: Upload Chin Keyboard APK
         uses: actions/upload-artifact@v4
