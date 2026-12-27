@@ -23,19 +23,27 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 16.0
+          tools: ''
+          platform-tools: true
+          build-tools: 36.0.0
+
+      - name: Install Android SDK Platform
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Find Project Root
         run: |
-          set -e
           if [ -f "gradlew" ]; then
             echo "PROJECT_DIR=." >> $GITHUB_ENV
           elif [ -f "android/gradlew" ]; then
             echo "PROJECT_DIR=android" >> $GITHUB_ENV
           else
-            echo "Searching for Gradle project..."
             ROOT=$(find . -type f -name gradlew | head -1 | xargs dirname)
             if [ -z "$ROOT" ]; then
               echo "ERROR: gradlew not found"
@@ -52,8 +60,6 @@ jobs:
             echo "KEYSTORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
             echo "KEY_ALIAS=${{ secrets.KEY_ALIAS }}" >> $GITHUB_ENV
             echo "KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> $GITHUB_ENV
-          else
-            echo "No release keystore found. Using Gradle debug signing if configured."
           fi
 
       - name: Build Release APK
@@ -67,6 +73,7 @@ jobs:
         run: |
           set -e
           mkdir -p "$RUNNER_TEMP/apk-output"
+
           APK=$(find "$PROJECT_DIR" -type f \
             -path "*/build/outputs/apk/release/*.apk" | head -1)
 
@@ -77,23 +84,23 @@ jobs:
           fi
 
           cp "$APK" "$RUNNER_TEMP/apk-output/Chin-Keyboard-Calculator.apk"
+
           echo "APK_PATH=$RUNNER_TEMP/apk-output/Chin-Keyboard-Calculator.apk" >> $GITHUB_ENV
 
       - name: Verify APK
         run: |
           set -e
-          APK="$APK_PATH"
 
-          echo "Checking APK file..."
+          APK="$APK_PATH"
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+
           file "$APK"
 
-          echo "Checking package information..."
-          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/aapt dump badging "$APK"
+          "$BT/aapt" dump badging "$APK"
 
-          echo "Checking APK signature..."
-          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify --verbose "$APK"
+          "$BT/apksigner" verify --verbose "$APK"
 
-          echo "APK verification passed."
+          echo "APK verification passed"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
