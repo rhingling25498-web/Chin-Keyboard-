@@ -24,54 +24,67 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          cmdline-tools-version: 16.0
-          tools: ''
-          platform-tools: true
-          build-tools: 36.0.0
-
-      - name: Install Android SDK Platform
-        run: |
-          yes | sdkmanager --licenses
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+          accept-android-sdk-licenses: true
+          packages: |
+            platform-tools
+            platforms;android-36
+            build-tools;36.0.0
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Find Project Root
-        run: |
-          if [ -f "gradlew" ]; then
-            echo "PROJECT_DIR=." >> $GITHUB_ENV
-          elif [ -f "android/gradlew" ]; then
-            echo "PROJECT_DIR=android" >> $GITHUB_ENV
-          else
-            ROOT=$(find . -type f -name gradlew | head -1 | xargs dirname)
-            if [ -z "$ROOT" ]; then
-              echo "ERROR: gradlew not found"
-              exit 1
-            fi
-            echo "PROJECT_DIR=$ROOT" >> $GITHUB_ENV
-          fi
-
-      - name: Setup Signing
-        run: |
-          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> $GITHUB_ENV
-            echo "KEYSTORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
-            echo "KEY_ALIAS=${{ secrets.KEY_ALIAS }}" >> $GITHUB_ENV
-            echo "KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> $GITHUB_ENV
-          fi
-
-      - name: Build Release APK
+      - name: Find Android Project
+        shell: bash
         run: |
           set -e
+
+          if [ -f "gradlew" ]; then
+            ROOT="."
+          elif [ -f "android/gradlew" ]; then
+            ROOT="android"
+          else
+            ROOT=$(find . -type f -name gradlew | head -1 | xargs dirname)
+
+            if [ -z "$ROOT" ]; then
+              echo "ERROR: Gradle wrapper not found"
+              exit 1
+            fi
+          fi
+
+          echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
+          echo "Android project: $ROOT"
+
+      - name: Setup Signing
+        shell: bash
+        run: |
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" \
+              | base64 -d > "$RUNNER_TEMP/release.jks"
+
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=${{ secrets.KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> "$GITHUB_ENV"
+          else
+            echo "No release keystore configured."
+          fi
+
+      - name: Build Calculator APK
+        shell: bash
+        run: |
+          set -e
+
           cd "$PROJECT_DIR"
+
           chmod +x gradlew
+
           ./gradlew clean assembleRelease --no-daemon
 
       - name: Locate APK
+        shell: bash
         run: |
           set -e
+
           mkdir -p "$RUNNER_TEMP/apk-output"
 
           APK=$(find "$PROJECT_DIR" -type f \
@@ -83,26 +96,35 @@ jobs:
             exit 1
           fi
 
-          cp "$APK" "$RUNNER_TEMP/apk-output/Chin-Keyboard-Calculator.apk"
+          cp "$APK" \
+            "$RUNNER_TEMP/apk-output/Chin-Keyboard-Calculator.apk"
 
-          echo "APK_PATH=$RUNNER_TEMP/apk-output/Chin-Keyboard-Calculator.apk" >> $GITHUB_ENV
+          echo "APK_PATH=$RUNNER_TEMP/apk-output/Chin-Keyboard-Calculator.apk" \
+            >> "$GITHUB_ENV"
+
+          echo "APK found successfully"
 
       - name: Verify APK
+        shell: bash
         run: |
           set -e
 
           APK="$APK_PATH"
+
           BT="$ANDROID_HOME/build-tools/36.0.0"
 
+          echo "Checking APK file..."
           file "$APK"
 
+          echo "Checking package information..."
           "$BT/aapt" dump badging "$APK"
 
+          echo "Checking APK signature..."
           "$BT/apksigner" verify --verbose "$APK"
 
           echo "APK verification passed"
 
-      - name: Upload APK
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Chin-Keyboard-Calculator-APK
@@ -112,5 +134,6 @@ jobs:
 
       - name: Cleanup
         if: always()
+        shell: bash
         run: |
           rm -f "$RUNNER_TEMP/release.jks"
