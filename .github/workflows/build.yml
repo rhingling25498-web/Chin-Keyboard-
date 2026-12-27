@@ -112,23 +112,15 @@ jobs:
           echo "path=$GITHUB_WORKSPACE/output/Chin-Keyboard.apk" >> "$GITHUB_OUTPUT"
           echo "APK found: $APK_PATH"
 
-      # 8. Create ZIP containing APK
-      - name: Create APK ZIP
-        shell: bash
-        run: |
-          set -e
-          cd "$GITHUB_WORKSPACE/output"
-          zip -q Chin-Keyboard-APK.zip Chin-Keyboard.apk
-
-      # 9. Upload ZIP artifact
-      - name: Upload APK ZIP
+      # 8. Upload APK directly (GitHub zips it once automatically — no double zip)
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Chin-Keyboard-APK-ZIP
-          path: output/Chin-Keyboard-APK.zip
+          name: Chin-Keyboard-APK
+          path: output/Chin-Keyboard.apk
           if-no-files-found: error
 
-      # 10. Publish direct APK download in GitHub Releases
+      # 9. Publish direct APK download in GitHub Releases
       - name: Publish APK Release
         uses: softprops/action-gh-release@v2
         with:
