@@ -53,19 +53,18 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Generate Nara English pronunciation asset (english.js)
+      - name: Generate Nara Read Aloud assets (english.js + rules.js)
         run: |
           set -e
-          python3 - << 'EOF'
-          import sys
-          from pathlib import Path
-          android_dir = Path("${{ steps.locate.outputs.android_dir }}")
-          sys.path.insert(0, str(android_dir / "tools"))
-          import nara_english
-          dest = android_dir / "app/src/main/assets/nara/pack"
-          dest.mkdir(parents=True, exist_ok=True)
-          nara_english.convert(Path("/tmp/cmudict.whl"), dest)
-          EOF
+          ANDROID_DIR="${{ steps.locate.outputs.android_dir }}"
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/eimg/mboard.git /tmp/mboard_src
+          git -C /tmp/mboard_src sparse-checkout set Scripts/voices
+          rm -rf "$ANDROID_DIR/../Scripts"
+          cp -r /tmp/mboard_src/Scripts "$ANDROID_DIR/../Scripts"
+          python3 "$ANDROID_DIR/../Scripts/voices/fetch.py"
+          python3 "$ANDROID_DIR/tools/prepare_nara.py"
+          ls -lh "$ANDROID_DIR/app/src/main/assets/nara/pack/english.js" \
+                 "$ANDROID_DIR/app/src/main/assets/nara-native/rules.js"
 
       - name: Build Debug APK
         working-directory: ${{ steps.locate.outputs.android_dir }}
